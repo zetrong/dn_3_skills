@@ -1,77 +1,77 @@
 ---
 name: opencode-orchestrator
-description: ถามความต้องการของผู้ใช้ให้ครบก่อน แล้วสั่ง opencode CLI ให้ลงมือทำงานใน git worktree แยก จากนั้นตรวจผลงานของ opencode เอง และสั่งให้แก้ซ้ำจนผ่านเกณฑ์ที่ตกลงไว้ ใช้ทุกครั้งที่ผู้ใช้อยากมอบงานให้ opencode ทำ เช่น "ให้ opencode ทำ", "สั่ง opencode", "ใช้ opencode CLI", "ให้ opencode เขียนโค้ด/แก้บั๊ก/เขียนเอกสาร" หรือขอให้ตรวจงานที่ opencode ทำไปแล้ว แม้ผู้ใช้จะไม่ได้พูดคำว่า "skill" หรือ "worktree"
-compatibility: ต้องมี opencode CLI (ทดสอบกับ v2.4.4) และ git ที่โฟลเดอร์งานเป็น git repository
+description: Interview the user for their requirements, then have the opencode CLI do the work in a separate git worktree, review opencode's output yourself against agreed criteria, and loop fixes until it passes. Use this whenever the user wants to hand a task to opencode, e.g. "have opencode do it", "tell opencode to", "use the opencode CLI", "let opencode write/fix/build X", or asks you to check work opencode already did, even if they never say "skill" or "worktree"
+compatibility: Requires the opencode CLI (tested with v2.4.4) and git, with the working folder being a git repository
 ---
 
-# ผู้คุมงาน opencode
+# opencode Orchestrator
 
-Skill นี้ทำหน้าที่เป็นผู้จัดการงาน: เก็บความต้องการจากผู้ใช้ให้ชัด ส่งงานให้ opencode ทำในพื้นที่แยก แล้วตรวจงานเหมือน reviewer ก่อนรายงานผล จุดประสงค์คือให้ผู้ใช้ได้ผลงานที่ผ่านการตรวจจริง ไม่ใช่แค่คำตอบที่ opencode บอกว่า "เสร็จแล้ว"
+This skill acts as a project manager for opencode. It gathers clear requirements from the user, sends the work to opencode in its own isolated workspace, and reviews the result like a reviewer before reporting back. The goal is that the user gets work that has actually been checked, not just opencode saying "done".
 
-## ขั้นตอนการทำงาน
+## Workflow
 
-### 1. ถามความต้องการ (Intake)
+### 1. Intake
 
-ก่อนสั่ง opencode ให้ตรวจข้อความของผู้ใช้ว่ามีข้อมูลต่อไปนี้ครบหรือยัง แล้วถามเฉพาะส่วนที่ขาด ห้ามถามซ้ำสิ่งที่ผู้ใช้บอกมาแล้ว
+Before sending anything to opencode, check whether the user's message already covers the following. Ask only about what is missing, and never ask again about something the user already told you.
 
-- **เป้าหมาย** อยากได้อะไรในตอนจบ (เช่น ฟีเจอร์ใหม่, แก้บั๊ก, ไฟล์เอกสาร)
-- **บริบท** ไฟล์หรือโฟลเดอร์ที่เกี่ยวข้อง และข้อมูลที่ opencode ต้องรู้ เช่น ข้อจำกัด สไตล์ที่ต้องทำตาม
-- **เกณฑ์ผ่าน** จะรู้ได้อย่างไรว่างานเสร็จ เช่น test ผ่าน, build ไม่พัง, ไฟล์มีหัวข้อครบ, ตรงตามตัวอย่างที่ให้มา
-- **ขอบเขต** สิ่งที่ห้ามแตะ (เช่น ห้ามเปลี่ยน API, ห้ามลบไฟล์เดิม)
+- **Goal**: what should exist at the end (e.g. a new feature, a bug fix, a document file)
+- **Context**: relevant files or folders, and anything opencode must know such as constraints or the style to follow
+- **Pass criteria**: how we will know the work is done, e.g. tests pass, the build does not break, the file has the required sections, the output matches the example given
+- **Scope**: what must not be touched (e.g. do not change the API, do not delete existing files)
 
-สรุปความต้องการเป็นรายการสั้นๆ ให้ผู้ใช้ยืนยันก่อนเริ่มงาน โดยเฉพาะ **เกณฑ์ผ่าน** ต้องเป็นข้อที่ตรวจได้จริง เพราะขั้นตอนตรวจงานจะใช้รายการนี้เป็นเกณฑ์
+Summarize the requirements as a short list and get the user to confirm before starting. The **pass criteria** matter most, because the review step uses this list as its checklist. Each criterion must be something that can actually be checked.
 
-### 2. เตรียม worktree แยก
+### 2. Prepare a separate worktree
 
-opencode ทำงานใน git worktree ของตัวเองเสมอ เพื่อไม่ให้งานที่กำลังทำอยู่ในโฟลเดอร์หลักถูกกระทบ และผู้ใช้จะรีวิวก่อน merge ได้
+opencode always works in its own git worktree, so the work in the main folder is not affected and the user can review the result before merging.
 
 ```bash
 REPO="$(git rev-parse --show-toplevel)"
-SLUG="<ชื่อสั้นๆ ภาษาอังกฤษ เช่น add-login>"
+SLUG="<short English name, e.g. add-login>"
 WT="$(dirname "$REPO")/$(basename "$REPO")-oc-$SLUG"
 git -C "$REPO" worktree add "$WT" -b "oc/$SLUG"
 ```
 
-- ตั้งชื่อ branch ด้วยคำนำหน้า `oc/` เพื่อแยกง่าย
-- วาง worktree ไว้นอก repo หลัก ไม่ใช่ในโฟลเดอร์ย่อยของ repo
-- ถ้า `git` บอกว่าโฟลเดอร์ไม่ใช่ repo ให้แจ้งผู้ใช้และถามว่าจะ `git init` หรือไม่ ไม่ต้องทำเอง
+- Prefix the branch name with `oc/` so these branches are easy to spot
+- Place the worktree outside the main repo, not in a subfolder of it
+- If git says the folder is not a repository, tell the user and ask whether to run `git init`. Do not do it yourself
 
-### 3. สั่ง opencode ทำงาน
+### 3. Run opencode
 
-ใช้ `opencode run` โดยรันจากภายใน worktree และรับผลเป็น JSON lines:
+Run `opencode run` from inside the worktree and get the output as JSON lines:
 
 ```bash
 cd "$WT" && opencode run --auto --format json --title "$SLUG" "<prompt>" > "$WT/../oc-$SLUG.jsonl" 2> "$WT/../oc-$SLUG.err"
 ```
 
-หมายเหตุที่ต้องรู้:
-- `--auto` ทำให้ opencode ไม่ค้างรอกดอนุมัติ การขออนุมัติจึงต้องอยู่ในตัว prompt แทน (ดูข้อ 3.1)
-- เก็บ output ไว้นอก worktree เพื่อไม่ให้ไฟล์ log ไปปนกับงาน
-- ถ้าต้องแนบไฟล์อ้างอิง ใช้ `--file <path>` ได้ โดยใส่ซ้ำได้หลายครั้ง
-- งานที่ใช้เวลานาน ให้ใช้ `run_in_background` แล้วรอการแจ้งเตือนเมื่อจบ ไม่ต้อง poll ไฟล์ซ้ำๆ
+Notes:
+- `--auto` stops opencode from hanging while waiting for approval clicks. Approval therefore has to be handled through the prompt instead (see 3.1)
+- Keep the output files outside the worktree so log files do not mix with the work
+- To attach reference files, use `--file <path>`. It can be repeated
+- For long tasks, use `run_in_background` and wait for the completion notice. Do not poll the file repeatedly
 
-#### 3.1 โครงสร้าง prompt ที่ส่งให้ opencode
+#### 3.1 Structure of the prompt sent to opencode
 
-prompt ต้องประกอบด้วย 4 ส่วนนี้เสมอ:
+Every prompt must have these four parts:
 
-1. **งาน** อธิบายสิ่งที่ต้องทำให้ชัด พร้อมบริบทที่ได้จากขั้นตอนที่ 1
-2. **เกณฑ์ผ่าน** ใส่รายการเกณฑ์ที่ตกลงกับผู้ใช้ไว้ทั้งหมด
-3. **ข้อห้าม** สิ่งที่ห้ามแตะ
-4. **กติกาการขออนุมัติ** ข้อความนี้สำคัญที่สุด ใส่ประมาณว่า:
+1. **Task**: describe what to do clearly, including the context gathered in step 1
+2. **Pass criteria**: list every criterion agreed with the user
+3. **Constraints**: what must not be touched
+4. **Approval rule**: this is the most important part. It should say roughly:
 
-> ก่อนทำการใดต่อไปนี้ ให้หยุดและพิมพ์บรรทัดที่ขึ้นต้นด้วย `NEED_APPROVAL:` ตามด้วยการกระทำและเหตุผล แล้วจบการทำงานทันที อย่าดำเนินการต่อ การกระทำที่ต้องขออนุมัติ ได้แก่ ลบไฟล์หรือโฟลเดอร์จำนวนมาก, git push, git reset --hard, เขียนหรือแก้ไฟล์นอก worktree นี้, ติดตั้ง dependency แบบ global, แก้ไฟล์ความลับ เช่น .env หรือกุญแจ, ยิงคำขอไปยังบริการภายนอกที่มีผลข้างเคียง เช่น ส่งอีเมล/จ่ายเงิน/เขียนฐานข้อมูลจริง
+> Before doing any of the following, stop, print a line starting with `NEED_APPROVAL:` followed by the action and the reason, and end your work immediately. Do not continue. Actions requiring approval: deleting many files or folders, `git push`, `git reset --hard`, writing or editing files outside this worktree, installing dependencies globally, editing secret files such as `.env` or keys, sending requests to external services with side effects such as sending email, making payments, or writing to a live database.
 
-เหตุผลที่ใช้วิธีนี้: `--auto` อนุมัติทุกอย่างที่ไม่ได้ถูกห้ามโดยตรง จึงต้องให้ opencode หยุดเองเมื่อเจองานสำคัญ แล้ว Claude จะถามผู้ใช้แทน
+Why this approach: `--auto` approves everything that is not explicitly denied, so opencode itself has to stop when it reaches a critical action. Claude then asks the user instead.
 
-### 4. อ่านผลลัพธ์จาก JSON
+### 4. Read the result from the JSON
 
-ไฟล์ output มี event หลายชนิด:
-- `text` มีข้อความที่ opencode ตอบ ดึงมาดูเพื่อหาคำตอบสุดท้ายและบรรทัด `NEED_APPROVAL:`
-- `tool_use` มีการเรียกเครื่องมือ เช่น write, shell พร้อมผลลัพธ์ ใช้ตรวจว่าทำอะไรไปบ้าง
-- `step_start` / `step_finish` บอกขอบเขตของแต่ละรอบ
-- ทุก event มี `sessionID` ซึ่งต้องเก็บไว้สำหรับการสั่งต่อ
+The output file contains several event types:
+- `text` holds opencode's replies. Read these to find the final answer and any `NEED_APPROVAL:` line
+- `tool_use` holds tool calls such as write or shell, along with their results. Use these to check what was actually done
+- `step_start` / `step_finish` mark the boundaries of each step
+- Every event has a `sessionID`, which you must keep for follow-up instructions
 
-ดึงข้อมูลด้วย python เช่น
+To extract the text, use python:
 ```bash
 python3 -I - "$WT/../oc-$SLUG.jsonl" <<'PY'
 import json, sys
@@ -83,48 +83,48 @@ for line in open(sys.argv[1]):
 PY
 ```
 
-ถ้า output มี `NEED_APPROVAL:` ให้ **หยุดและถามผู้ใช้** โดยบอกการกระทำนั้นตรงๆ เมื่อผู้ใช้อนุมัติแล้ว สั่งต่อด้วย session เดิม:
+If the output contains `NEED_APPROVAL:`, **stop and ask the user**, stating the action plainly. Once the user approves, continue in the same session:
 
 ```bash
-cd "$WT" && opencode run --auto --format json --session <sessionID> "ผู้ใช้อนุมัติแล้ว ให้ดำเนินการต่อ" >> "$WT/../oc-$SLUG.jsonl"
+cd "$WT" && opencode run --auto --format json --session <sessionID> "The user approved. Continue." >> "$WT/../oc-$SLUG.jsonl"
 ```
 
-ถ้าผู้ใช้ไม่อนุมัติ ส่งข้อความบอก opencode ให้ข้ามการกระทำนั้นและทำส่วนที่เหลือต่อ
+If the user does not approve, send a message telling opencode to skip that action and do the rest.
 
-### 5. ตรวจงานของ opencode
+### 5. Review opencode's work
 
-**อย่าเชื่อคำว่า "เสร็จแล้ว" จาก opencode** ตรวจเองด้วยขั้นตอนต่อไปนี้:
+**Do not take opencode's "done" at face value.** Check the work yourself:
 
-1. ดูว่าเปลี่ยนอะไรไปบ้าง: `git -C "$WT" status` และ `git -C "$WT" diff`
-2. อ่านไฟล์ที่เปลี่ยนจริง ไม่ใช่แค่ diff อย่างเดียว เพื่อดูว่าโค้ดหรือเนื้อหาสมเหตุสมผล
-3. รันเกณฑ์ที่ตรวจด้วยเครื่องได้ เช่น test, build, lint ตามที่โปรเจกต์มี (ดูจาก package.json, Makefile หรือ README)
-4. เทียบผลกับรายการ **เกณฑ์ผ่าน** จากขั้นตอนที่ 1 ทีละข้อ และบันทึกว่าข้อไหนผ่าน ข้อไหนไม่ผ่าน พร้อมหลักฐาน
+1. See what changed: `git -C "$WT" status` and `git -C "$WT" diff`
+2. Read the changed files themselves, not just the diff, to judge whether the code or content makes sense
+3. Run the checks that can be automated, such as tests, build, or lint, using whatever the project defines (check package.json, a Makefile, or the README)
+4. Compare the results against each **pass criterion** from step 1, one by one, and record which pass and which fail, with evidence
 
-สำหรับงานที่ไม่ใช่โค้ด เช่น เอกสาร ให้อ่านไฟล์ผลลัพธ์ทั้งฉบับและเทียบกับเกณฑ์ เช่น ครบหัวข้อหรือไม่ จำนวนย่อหน้าตรงไหม
+For non-code work such as documents, read the whole output file and check it against the criteria, e.g. are all required sections present, does the paragraph count match.
 
-### 6. วนแก้ซ้ำจนผ่าน (fix loop)
+### 6. Fix loop
 
-ถ้ามีเกณฑ์ที่ไม่ผ่าน ให้สั่ง opencode แก้ใน session เดิม โดยระบุให้ชัดว่าอะไรไม่ผ่านและหลักฐานคืออะไร ไม่ใช่แค่บอกว่า "ไม่ดี":
+If any criterion fails, tell opencode to fix it in the same session. Say specifically what failed and include the evidence. Do not just say "this is bad":
 
 ```bash
-cd "$WT" && opencode run --auto --format json --session <sessionID> "ตรวจแล้วยังไม่ผ่าน 2 ข้อ: (1) npm test ล้มเหลวที่ test/login.test.js บรรทัด 12 ด้วย error: ... (2) ... แก้ให้ผ่านทั้งหมด แล้วรายงานผลตามเกณฑ์เดิม" >> "$WT/../oc-$SLUG.jsonl"
+cd "$WT" && opencode run --auto --format json --session <sessionID> "Review found 2 failures: (1) npm test fails in test/login.test.js line 12 with error: ... (2) ... Fix these so everything passes, then report results against the same criteria." >> "$WT/../oc-$SLUG.jsonl"
 ```
 
-ตรวจซ้ำตามข้อ 5 หลังทุกรอบ **จำกัดไม่เกิน 3 รอบแก้** ถ้ายังไม่ผ่านหลังรอบที่ 3 ให้หยุดและรายงานผู้ใช้ว่าเกณฑ์ใดยังไม่ผ่าน พร้อมสิ่งที่ลองไปแล้วและสาเหตุที่คาดว่าเป็นไปได้ อย่าวนต่อเองเพื่อให้ได้ผ่าน เพราะรอบที่เกินมักทำให้งานเบี่ยงออกจากเป้าหมาย
+Review again after every round as in step 5. **Limit to 3 fix rounds.** If criteria still fail after round 3, stop and report to the user which criteria still fail, what was tried, and the likely cause. Do not keep looping on your own to force a pass, because extra rounds tend to drift the work away from the goal.
 
-### 7. รายงานและรอการตัดสินใจ
+### 7. Report and wait for a decision
 
-สรุปให้ผู้ใช้ทราบด้วยรูปแบบนี้:
-- **สิ่งที่ทำ** สรุปการเปลี่ยนแปลงสั้นๆ
-- **ผลการตรวจ** เกณฑ์แต่ละข้อ ผ่าน/ไม่ผ่าน และจำนวนรอบที่แก้
-- **ที่อยู่งาน** path ของ worktree และชื่อ branch
-- **ขั้นตอนต่อไป** ถามผู้ใช้ว่าจะ merge เข้า main, เก็บ worktree ไว้ก่อน หรือลบทิ้ง
+Report to the user in this format:
+- **What was done**: a short summary of the changes
+- **Review results**: each criterion as pass or fail, and the number of fix rounds used
+- **Where the work is**: the worktree path and branch name
+- **Next steps**: ask whether to merge into main, keep the worktree for now, or delete it
 
-**ห้าม merge, push หรือลบ worktree โดยไม่ได้รับอนุมัติจากผู้ใช้** การ merge เป็นการกระทำที่ย้อนกลับยากและผู้ใช้ควรเป็นคนตัดสิน
+**Never merge, push, or delete a worktree without the user's approval.** Merging is hard to undo, and the user should make that call.
 
-## หลักการที่ควรยึด
+## Principles
 
-- ให้ opencode ทำงานในพื้นที่ที่ย้อนกลับได้ง่ายเสมอ (worktree) จะได้ไม่ต้องกลัวว่าทำพังโฟลเดอร์หลัก
-- การตรวจงานคือหน้าที่หลักของ skill นี้ ไม่ใช่การส่งต่องานแล้วรายงานตาม opencode
-- เก็บ session ID ไว้ตลอดเพื่อสั่งต่อได้ ไม่ต้องเริ่มใหม่ทุกรอบ
-- ถ้าความต้องการยังคลุมเครือหลังถามแล้ว ให้ถามเพิ่มก่อนส่งงาน การให้ opencode เดาแล้วต้องแก้ใหม่ เสียเวลามากกว่าการถามครั้งเดียว
+- Keep opencode's work in a space that is easy to undo (the worktree), so there is no fear of breaking the main folder
+- Reviewing the work is the core job of this skill. It is not just forwarding the task to opencode and relaying what it says
+- Keep the session ID so you can send follow-ups without starting over each time
+- If the requirements are still unclear after asking, ask more before sending the work. Having opencode guess and then redoing the work costs more time than one extra question
